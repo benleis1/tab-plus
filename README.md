@@ -15,7 +15,7 @@ Keywords: convenience, frames
 
 # Commentary:
 
-![Screenshot](./images/tabs.png)
+![Screenshot](../images/tabs.png)
 
 Browser-style tabs for buffers, plus lightweight "views" (named buffer lists with their own
 window layout), built on the stock `tab-line'.
@@ -73,7 +73,7 @@ want the tabs to be visible on the active focus window.
 
 ## Filtering and groups
 
-![Filtering](./images/tabs-filter.png)
+![Filtering](../images/tabs-filter.png)
 
 Click the funnel at the left of the tab line to swap the tabs for a row of filter buttons.
 Picking one returns to the tabs, now limited to that group:
@@ -130,8 +130,8 @@ Views, their window layouts and the frame's selected view are saved with `deskto
 rebuilt by `desktop-read`, as is the filter group (Project, Files, ...) each window had
 selected.  With `tab-plus-desktop-save-views-only` (the default) buffers that never joined a
 view are left out of the desktop file.  ghostel terminals are restored too;
-run `M-x tab-plus-repin-buffer' in a terminal (or set `tab-plus-pinned-project` from code) to
-keep it in its project group after you `cd'; see "Pinning a buffer to a project" below.
+run `M-x tab-plus-repin-buffer` in a terminal (or set `tab-plus-pinned-project` from code) to
+keep it in its project group after you `cd`; see "Pinning a buffer to a project" below.
 
 ## Commands
 

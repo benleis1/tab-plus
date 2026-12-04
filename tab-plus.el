@@ -130,8 +130,8 @@
 ;; rebuilt by `desktop-read`, as is the filter group (Project, Files, ...) each window had
 ;; selected.  With `tab-plus-desktop-save-views-only` (the default) buffers that never joined a
 ;; view are left out of the desktop file.  ghostel terminals are restored too;
-;; run `M-x tab-plus-repin-buffer' in a terminal (or set `tab-plus-pinned-project` from code) to
-;; keep it in its project group after you `cd'; see "Pinning a buffer to a project" below.
+;; run `M-x tab-plus-repin-buffer` in a terminal (or set `tab-plus-pinned-project` from code) to
+;; keep it in its project group after you `cd`; see "Pinning a buffer to a project" below.
 ;;
 ;; ## Commands
 ;;
