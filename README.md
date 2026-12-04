@@ -15,7 +15,7 @@ Keywords: convenience, frames
 
 # Commentary:
 
-![Screenshot](../images/tabs.png)
+![Screenshot](images/tabs.png)
 
 Browser-style tabs for buffers, plus lightweight "views" (named buffer lists with their own
 window layout), built on the stock `tab-line'.
@@ -73,7 +73,7 @@ want the tabs to be visible on the active focus window.
 
 ## Filtering and groups
 
-![Filtering](../images/tabs-filter.png)
+![Filtering](images/tabs-filter.png)
 
 Click the funnel at the left of the tab line to swap the tabs for a row of filter buttons.
 Picking one returns to the tabs, now limited to that group:

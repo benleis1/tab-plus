@@ -309,6 +309,17 @@
 (require 'seq)
 (require 'tab-line)
 
+(defun tab-plus--force-update (all)
+  "Clear the tab-line cache and redisplay; ALL means every window.
+`tab-line-force-update' only exists in Emacs 30+."
+  (if (fboundp 'tab-line-force-update)
+      (tab-line-force-update all)
+    (if all
+        (walk-windows (lambda (w) (set-window-parameter w 'tab-line-cache nil))
+                      'no-mini t)
+      (set-window-parameter nil 'tab-line-cache nil))
+    (force-mode-line-update all)))
+
 (declare-function project-root "project")
 (declare-function modus-themes-get-color-value "modus-themes")
 (defvar tab-plus-mode)
@@ -388,7 +399,7 @@ views) are then left out of the desktop file."
                                     (lambda (s) (get s 'derived-mode-parent))))
       (unless (memq mode tab-line-exclude-modes)
         (push mode tab-line-exclude-modes)))
-    (tab-line-force-update t)))
+    (tab-plus--force-update t)))
 
 ;;; UI Styling
 
@@ -642,7 +653,7 @@ Frames that were showing VIEW get index FALLBACK (an index in the new list)."
           (set-frame-parameter f 'tab-plus-tear-off-view new-name)
           (set-frame-parameter f 'name new-name)))
       (force-mode-line-update t)
-      (tab-line-force-update t))))
+      (tab-plus--force-update t))))
 
 (defun tab-plus-next-view()
   "Switch to the new view in the list."
@@ -827,7 +838,7 @@ shows it, and delete WINDOW if that was its only tab."
       (switch-to-buffer buffer))
     (tab-plus--leave-window buffer window)
     (force-mode-line-update t)
-    (tab-line-force-update t)
+    (tab-plus--force-update t)
     (select-frame-set-input-focus frame)
     (redisplay t)
     frame))
@@ -881,7 +892,7 @@ switches to the previous view (or the next one, for the first view)."
           (set-window-parameter w 'tab-line-group group)
           (set-window-parameter w 'tab-line-hscroll nil)))
       (force-mode-line-update t)
-      (tab-line-force-update t)
+      (tab-plus--force-update t)
       (select-frame-set-input-focus frame)
       (redisplay t)
       frame)))
@@ -1042,7 +1053,7 @@ A tear-off frame left without tabs is deleted."
                 (view (tab-plus--get-view-by-name name))
                 ((not (seq-some #'buffer-live-p (tab-plus-view-buffers view)))))
       (delete-frame from-frame))
-    (tab-line-force-update t)
+    (tab-plus--force-update t)
     (select-frame-set-input-focus to-frame)))
 
 ;; todo may need to force update more expansively for multiple windows when split
@@ -1636,7 +1647,7 @@ ORIG is the original function, FILENAME is the file being saved,
 (defun tab-plus--force-update (_theme)
   "Update the current tabline."
   (tab-plus--update-close-button)
-  (tab-line-force-update nil))
+  (tab-plus--force-update nil))
 
 ;; keymap action for when the filter button is selected
 ;; Swaps between group and file mode
@@ -1976,7 +1987,7 @@ Lists frames, windows, views and every tracked buffer with the groups it is
              (not (car tab-plus--saved-global-tab-line-mode)))
     (global-tab-line-mode -1))
   (setq tab-plus--saved-global-tab-line-mode nil)
-  (tab-line-force-update t))
+  (tab-plus--force-update t))
 
 ;;;###autoload
 (define-minor-mode tab-plus-mode
