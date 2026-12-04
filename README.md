@@ -25,24 +25,35 @@ window layout), built on the stock `tab-line'.
 Requirements:
 - Emacs 29.1 or later, preferably a graphical one. The buttons are images; a terminal gets
   plain text fallbacks.
-- The icon PNGs (`close.png`, `close-dark.png`, `funnel4.png`, `funnel4-dark.png`,
-  `desktop2.png`) in the same directory as tab-plus.el.  In this repo they live in icons/
-  and install.sh copies them next to the library.
 - modus-themes loaded (built in since Emacs 30).  The filter button takes its color from it.
 - A Nerd Font symbols font for the git-modified marker (U+F448), or set
   `tab-plus-git-modified-marker` to something else.
 - Optional: ghostel
 
-```elisp
-(add-to-list 'load-path "/path/to/lisp")   ; tab-plus.el and the icon PNGs
-(require 'tab-plus)
-(tab-plus-mode 1)                           ; loading alone changes nothing
+With Elpaca (`:files` must include the PNG images):
 
-;; Example bindings (tab-plus defines none):
-(global-set-key (kbd "C-<tab>")   #'tab-line-switch-to-next-tab)
-(global-set-key (kbd "C-S-<tab>") #'tab-line-switch-to-prev-tab)
-(global-set-key (kbd "s-]")       #'tab-plus-next-view)
-(global-set-key (kbd "s-[")       #'tab-plus-prev-view)
+```elisp
+(use-package tab-plus
+  :ensure (:host github :repo "benleis1/tab-plus" :files (:defaults "*.png"))
+  :config
+  (tab-plus-mode 1)                           ; loading alone changes nothing
+  :bind (("C-<tab>"   . tab-line-switch-to-next-tab)   ; tab-plus defines no bindings
+         ("C-S-<tab>" . tab-line-switch-to-prev-tab)
+         ("s-]"       . tab-plus-next-view)
+         ("s-["       . tab-plus-prev-view)))
+```
+
+With built-in `use-package` on Emacs 30 or later:
+
+```elisp
+(use-package tab-plus
+  :vc (:url "https://github.com/benleis1/tab-plus" :rev :newest)
+  :config
+  (tab-plus-mode 1)
+  :bind (("C-<tab>"   . tab-line-switch-to-next-tab)
+         ("C-S-<tab>" . tab-line-switch-to-prev-tab)
+         ("s-]"       . tab-plus-next-view)
+         ("s-["       . tab-plus-prev-view)))
 ```
 
 ## Behavior
@@ -265,9 +276,9 @@ in a mode listed in `tab-plus-exclude-modes` never do.  That list is copied into
 `tab-line-exclude-modes` when the mode is enabled, so after changing it run
 `M-x tab-plus-mode' twice (off, then on).
 
-**The close button or filter funnel is missing or garbled.**  Their icon PNGs must sit in the
-same directory as the loaded tab-plus.el; copy them there (install.sh does this) and restart.
-A terminal Emacs can't show images at all, so it relies on text fallbacks.
+**The close button or filter funnel is missing or garbled.**  A terminal Emacs can't show
+images at all, so it relies on text fallbacks.  With Elpaca, check the recipe's `:files`
+includes `"*.png"` (see Quick start) and rebuild the package.
 
 **The git marker shows as an empty box or nothing.**  The default glyph (U+F448) needs a Nerd
 Font symbols font.  Install one, or choose another marker:
@@ -401,7 +412,7 @@ Video of a recent version: https://youtu.be/7okzjW_fZGg
   - [tab-plus-quick-command--update](#tab-plus-quick-command--update)
   - [tab-plus-quick-command](#tab-plus-quick-command)
 - [Debugging](#debugging)
-  - [tab-plus--buffer-project-root](#tab-plus--buffer-project-root)
+  - [tab-plus-buffer-project-root](#tab-plus-buffer-project-root)
   - [tab-plus--buffer-groups](#tab-plus--buffer-groups)
   - [tab-plus--window-mode](#tab-plus--window-mode)
   - [tab-plus-dump-state](#tab-plus-dump-state)
@@ -1733,7 +1744,7 @@ Adds a modified-buffer face and indicator to TAB.
       (completing-read
        "Filter: "
        (append
-	(when (tab-plus--buffer-project-root (current-buffer)) '("Project"))
+	(when (tab-plus-buffer-project-root (current-buffer)) '("Project"))
 	'("Files" "All")
 	(when (tab-plus--find-first #'tab-plus--buffer-modified-file-p buffers) '("Modified"))
 	groups)
@@ -1887,7 +1898,7 @@ if Project then return all buffers in the curent project.
          (seq-filter (lambda (b) (buffer-file-name b)) buffers))
 
         ((equal curgroup "Project")
-         (let ((root (tab-plus--buffer-project-root (current-buffer))))
+         (let ((root (tab-plus-buffer-project-root (current-buffer))))
            (seq-filter (lambda (b) (tab-plus--buffer-in-project-p b root)) buffers)))
 
         ((equal curgroup "Modified")
@@ -1945,7 +1956,7 @@ This version is based on tab-line-tabs-buffers-groups but changes first
 
       ;;insert a Files and Project group
       (append
-       (when (tab-plus--buffer-project-root (current-buffer))
+       (when (tab-plus-buffer-project-root (current-buffer))
 	 (list (tab-plus--make-group-tab selected-group "Project")))
        (list (tab-plus--make-group-tab selected-group "Files"))
        (list (tab-plus--make-group-tab selected-group "All"))
@@ -2140,7 +2151,7 @@ use in doing relative open of resource files
   "Return help text for the filter button, naming the project in Project mode."
   (let* ((group (window-parameter nil 'tab-line-group))
          (root (and (equal group "Project")
-                    (tab-plus--buffer-project-root (current-buffer))))
+                    (tab-plus-buffer-project-root (current-buffer))))
          (name (and root (file-name-nondirectory (directory-file-name root)))))
     (format "Click to change tab filtering\nCurrent filter: %s"
             (cond (name (format "Project (%s)" name))
@@ -2347,12 +2358,12 @@ The command-buffer is the transient one used for input.
 
 # Debugging
 
-## tab-plus--buffer-project-root
+## tab-plus-buffer-project-root
 >Return the project root BUFFER belongs to, or nil.
 A terminal's pinned `tab-plus-pinned-project' wins over its directory.
 
 ```
-(defun tab-plus--buffer-project-root (buffer)
+(defun tab-plus-buffer-project-root (buffer)
   "Return the project root BUFFER belongs to, or nil.
 A terminal's pinned `tab-plus-pinned-project' wins over its directory."
   (or (tab-plus--normalize-root (buffer-local-value 'tab-plus-pinned-project buffer))
@@ -2420,7 +2431,7 @@ Lists frames, windows, views and every tracked buffer with the groups it is
             (dolist (w (window-list f 'no-minibuf))
 	      (let* ((wbuf (window-buffer w))
                      (group (window-parameter w 'tab-line-group))
-                     (root (tab-plus--buffer-project-root wbuf)))
+                     (root (tab-plus-buffer-project-root wbuf)))
                 (insert (format "    %s%s  buffer=%s  mode=%s  group=%s  project=%s\n"
                                 (if (eq w origin) "* " "  ")
                                 w (buffer-name wbuf) (tab-plus--window-mode w)
@@ -2442,7 +2453,7 @@ Lists frames, windows, views and every tracked buffer with the groups it is
             (dolist (b bufs)
 	      (if (not (buffer-live-p b))
                   (insert "  <dead buffer>\n")
-                (let ((root (tab-plus--buffer-project-root b)))
+                (let ((root (tab-plus-buffer-project-root b)))
                   (insert (format "  %-32s groups=%s  tracked=%s\n"
                                   (buffer-name b)
                                   (mapconcat #'identity (tab-plus--buffer-groups b root) ",")

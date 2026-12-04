@@ -25,24 +25,35 @@
 ;; Requirements:
 ;; - Emacs 29.1 or later, preferably a graphical one. The buttons are images; a terminal gets
 ;;   plain text fallbacks.
-;; - The icon PNGs (`close.png`, `close-dark.png`, `funnel4.png`, `funnel4-dark.png`,
-;;   `desktop2.png`) in the same directory as tab-plus.el.  In this repo they live in icons/
-;;   and install.sh copies them next to the library.
 ;; - modus-themes loaded (built in since Emacs 30).  The filter button takes its color from it.
 ;; - A Nerd Font symbols font for the git-modified marker (U+F448), or set
 ;;   `tab-plus-git-modified-marker` to something else.
 ;; - Optional: ghostel
 ;;
-;; ```elisp
-;; (add-to-list 'load-path "/path/to/lisp")   ; tab-plus.el and the icon PNGs
-;; (require 'tab-plus)
-;; (tab-plus-mode 1)                           ; loading alone changes nothing
+;; With Elpaca (`:files` must include the PNG images):
 ;;
-;; ;; Example bindings (tab-plus defines none):
-;; (global-set-key (kbd "C-<tab>")   #'tab-line-switch-to-next-tab)
-;; (global-set-key (kbd "C-S-<tab>") #'tab-line-switch-to-prev-tab)
-;; (global-set-key (kbd "s-]")       #'tab-plus-next-view)
-;; (global-set-key (kbd "s-[")       #'tab-plus-prev-view)
+;; ```elisp
+;; (use-package tab-plus
+;;   :ensure (:host github :repo "benleis1/tab-plus" :files (:defaults "*.png"))
+;;   :config
+;;   (tab-plus-mode 1)                           ; loading alone changes nothing
+;;   :bind (("C-<tab>"   . tab-line-switch-to-next-tab)   ; tab-plus defines no bindings
+;;          ("C-S-<tab>" . tab-line-switch-to-prev-tab)
+;;          ("s-]"       . tab-plus-next-view)
+;;          ("s-["       . tab-plus-prev-view)))
+;; ```
+;;
+;; With built-in `use-package` on Emacs 30 or later:
+;;
+;; ```elisp
+;; (use-package tab-plus
+;;   :vc (:url "https://github.com/benleis1/tab-plus" :rev :newest)
+;;   :config
+;;   (tab-plus-mode 1)
+;;   :bind (("C-<tab>"   . tab-line-switch-to-next-tab)
+;;          ("C-S-<tab>" . tab-line-switch-to-prev-tab)
+;;          ("s-]"       . tab-plus-next-view)
+;;          ("s-["       . tab-plus-prev-view)))
 ;; ```
 ;;
 ;; ## Behavior
@@ -265,9 +276,9 @@
 ;; `tab-line-exclude-modes` when the mode is enabled, so after changing it run
 ;; `M-x tab-plus-mode' twice (off, then on).
 ;;
-;; **The close button or filter funnel is missing or garbled.**  Their icon PNGs must sit in the
-;; same directory as the loaded tab-plus.el; copy them there (install.sh does this) and restart.
-;; A terminal Emacs can't show images at all, so it relies on text fallbacks.
+;; **The close button or filter funnel is missing or garbled.**  A terminal Emacs can't show
+;; images at all, so it relies on text fallbacks.  With Elpaca, check the recipe's `:files`
+;; includes `"*.png"` (see Quick start) and rebuild the package.
 ;;
 ;; **The git marker shows as an empty box or nothing.**  The default glyph (U+F448) needs a Nerd
 ;; Font symbols font.  Install one, or choose another marker:
