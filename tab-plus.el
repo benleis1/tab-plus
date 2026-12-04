@@ -1644,7 +1644,7 @@ ORIG is the original function, FILENAME is the file being saved,
       tabs)))
 
 ;; Update the current tabline. Used as a theme load hook.
-(defun tab-plus--force-update (_theme)
+(defun tab-plus--on-theme-change (_theme)
   "Update the current tabline."
   (tab-plus--update-close-button)
   (tab-plus--force-update nil))
@@ -1893,7 +1893,7 @@ Lists frames, windows, views and every tracked buffer with the groups it is
     (desktop-after-read-hook . tab-plus--rebuild-buffer-list-from-frame-params)
     (desktop-save-hook . tab-plus--save-to-frame)
     (after-save-hook . tab-plus--git-refresh-after-save)
-    (enable-theme-functions . tab-plus--force-update))
+    (enable-theme-functions . tab-plus--on-theme-change))
   "Alist of (HOOK . FUNCTION) installed by `tab-plus-mode'.")
 
 (defconst tab-plus--advice
