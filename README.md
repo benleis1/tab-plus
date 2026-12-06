@@ -15,7 +15,7 @@ Keywords: convenience, frames
 
 # Commentary:
 
-![Screenshot](images/tabs.png)
+![Screenshot](../images/tabs.png)
 
 Browser-style tabs for buffers, plus lightweight "views" (named buffer lists with their own
 window layout), built on the stock `tab-line'.
@@ -73,7 +73,7 @@ want the tabs to be visible on the active focus window.
 
 ## Filtering and groups
 
-![Filtering](images/tabs-filter.png)
+![Filtering](../images/tabs-filter.png)
 
 Click the funnel at the left of the tab line to swap the tabs for a row of filter buttons.
 Picking one returns to the tabs, now limited to that group:
@@ -140,7 +140,7 @@ keep it in its project group after you `cd`; see "Pinning a buffer to a project"
 | tab-plus-mode | Enable or disable everything. |
 | tab-plus-next-view, tab-plus-prev-view | Cycle through views. |
 | tab-plus-switch-view-by-name | Pick a view with completion. |
-| tab-plus-new-view, tab-plus-prompt-new-view | Create a view; the second prompts in the header line. |
+| tab-plus-new-view, tab-plus-prompt-new-view | Create a view; the second prompts in a child frame. |
 | tab-plus-close-view-by-name | Close a view (the buffers stay open). |
 | tab-plus-rename-view | Rename a view. |
 | tab-plus-list-views | Return the view names. |
@@ -321,6 +321,7 @@ Video of a recent version: https://youtu.be/7okzjW_fZGg
   - [Troubleshooting](#troubleshooting)
   - [Credits and demo](#credits-and-demo)
 - [Code:](#code)
+  - [tab-plus--force-update](#tab-plus--force-update)
 - [User options](#user-options)
 - [Mode exclusions](#mode-exclusions)
   - [tab-plus--exclude-dape-modes](#tab-plus--exclude-dape-modes)
@@ -340,6 +341,7 @@ Video of a recent version: https://youtu.be/7okzjW_fZGg
   - [tab-plus-reorder-buffers-by-usage](#tab-plus-reorder-buffers-by-usage)
   - [tab-plus--get-view-by-name](#tab-plus--get-view-by-name)
   - [tab-plus-new-view](#tab-plus-new-view)
+  - [tab-plus--event-object-end](#tab-plus--event-object-end)
   - [tab-plus-prompt-new-view](#tab-plus-prompt-new-view)
   - [tab-plus-list-views](#tab-plus-list-views)
   - [tab-plus-num-views](#tab-plus-num-views)
@@ -407,9 +409,11 @@ Video of a recent version: https://youtu.be/7okzjW_fZGg
   - [tab-plus--desktop-save-buffer-p](#tab-plus--desktop-save-buffer-p)
   - [tab-plus--filter-help-echo](#tab-plus--filter-help-echo)
   - [tab-plus--add-on-filter-button](#tab-plus--add-on-filter-button)
-  - [tab-plus--force-update](#tab-plus--force-update)
+  - [tab-plus--on-theme-change](#tab-plus--on-theme-change)
   - [tab-plus-select-filter-button](#tab-plus-select-filter-button)
-  - [tab-plus-quick-command--update](#tab-plus-quick-command--update)
+  - [tab-plus--quick-command-style](#tab-plus--quick-command-style)
+  - [tab-plus--quick-command-read](#tab-plus--quick-command-read)
+  - [tab-plus--quick-command-make-frame](#tab-plus--quick-command-make-frame)
   - [tab-plus-quick-command](#tab-plus-quick-command)
 - [Debugging](#debugging)
   - [tab-plus-buffer-project-root](#tab-plus-buffer-project-root)
@@ -432,6 +436,23 @@ Video of a recent version: https://youtu.be/7okzjW_fZGg
 (require 'cl-lib)
 (require 'seq)
 (require 'tab-line)
+```
+
+## tab-plus--force-update
+>Clear the tab-line cache and redisplay; ALL means every window.
+`tab-line-force-update' only exists in Emacs 30+.
+
+```
+(defun tab-plus--force-update (all)
+  "Clear the tab-line cache and redisplay; ALL means every window.
+`tab-line-force-update' only exists in Emacs 30+."
+  (if (fboundp 'tab-line-force-update)
+      (tab-line-force-update all)
+    (if all
+        (walk-windows (lambda (w) (set-window-parameter w 'tab-line-cache nil))
+                      'no-mini t)
+      (set-window-parameter nil 'tab-line-cache nil))
+    (force-mode-line-update all)))
 
 (declare-function project-root "project")
 (declare-function modus-themes-get-color-value "modus-themes")
@@ -519,7 +540,7 @@ missing.
                                     (lambda (s) (get s 'derived-mode-parent))))
       (unless (memq mode tab-line-exclude-modes)
         (push mode tab-line-exclude-modes)))
-    (tab-line-force-update t)))
+    (tab-plus--force-update t)))
 ```
 
 # UI Styling
@@ -746,14 +767,35 @@ Create a new view and switch to it.
   (force-mode-line-update))
 ```
 
-## tab-plus-prompt-new-view
->Prompt the user for a new view name.
+## tab-plus--event-object-end
+>Return the frame pixel (X . Y) right of the object clicked in EVENT.
 
 ```
-(defun tab-plus-prompt-new-view ()
-  "Prompt the user for a new view name."
-  (interactive)
-  (let ((name (tab-plus-quick-command "New view name:")))
+(defun tab-plus--event-object-end (event)
+  "Return the frame pixel (X . Y) right of the object clicked in EVENT."
+  (let* ((posn (event-start event))
+         (window (posn-window posn))
+         (xy (posn-x-y posn))
+         (edges (and (windowp window) (window-pixel-edges window))))
+    (when (and edges (consp xy))
+      (cons (+ (nth 0 edges)
+               (- (car xy) (or (car-safe (posn-object-x-y posn)) 0))
+               (or (car-safe (posn-object-width-height posn)) 0))
+            (nth 1 edges)))))
+```
+
+## tab-plus-prompt-new-view
+>Prompt for a new view name, beside the button clicked in mouse EVENT.
+
+```
+(defun tab-plus-prompt-new-view (&optional event)
+  "Prompt for a new view name, beside the button clicked in mouse EVENT."
+  (interactive (list (and (mouse-event-p last-input-event) last-input-event)))
+  (let* ((end (and event (tab-plus--event-object-end event)))
+         (name (tab-plus-quick-command
+                "New view name: " end
+                (and end (window-tab-line-height
+                          (posn-window (event-start event)))))))
     (when name (tab-plus-new-view name))))
 
 (defvar-keymap tab-plus-new-view-keymap
@@ -887,7 +929,7 @@ Frames that were showing VIEW get index FALLBACK (an index in the new list)."
           (set-frame-parameter f 'tab-plus-tear-off-view new-name)
           (set-frame-parameter f 'name new-name)))
       (force-mode-line-update t)
-      (tab-line-force-update t))))
+      (tab-plus--force-update t))))
 ```
 
 ## tab-plus-next-view
@@ -1145,7 +1187,7 @@ shows it, and delete WINDOW if that was its only tab."
       (switch-to-buffer buffer))
     (tab-plus--leave-window buffer window)
     (force-mode-line-update t)
-    (tab-line-force-update t)
+    (tab-plus--force-update t)
     (select-frame-set-input-focus frame)
     (redisplay t)
     frame))
@@ -1216,7 +1258,7 @@ switches to the previous view (or the next one, for the first view)."
           (set-window-parameter w 'tab-line-group group)
           (set-window-parameter w 'tab-line-hscroll nil)))
       (force-mode-line-update t)
-      (tab-line-force-update t)
+      (tab-plus--force-update t)
       (select-frame-set-input-focus frame)
       (redisplay t)
       frame)))
@@ -1421,7 +1463,7 @@ A tear-off frame left without tabs is deleted."
                 (view (tab-plus--get-view-by-name name))
                 ((not (seq-some #'buffer-live-p (tab-plus-view-buffers view)))))
       (delete-frame from-frame))
-    (tab-line-force-update t)
+    (tab-plus--force-update t)
     (select-frame-set-input-focus to-frame)))
 ```
 
@@ -1637,20 +1679,26 @@ Advice to add on add-new view button in the view view
     format))
 ```
 
-## tab-plus--update-tab-line-visibility
->Hide the tab-line on every window of FRAME except the active one.
-
 Only show the tab-line on the active window. The `tab-line-format' window
 parameter overrides the buffer-local value; `none' removes the line entirely.
 ```
+(defvar tab-plus--quick-command-active nil
+  "Non-nil while the quick command frame is open.")
+```
+
+## tab-plus--update-tab-line-visibility
+>Hide the tab-line on every window of FRAME except the active one.
+
+```
 (defun tab-plus--update-tab-line-visibility (&optional frame)
   "Hide the tab-line on every window of FRAME except the active one."
-  (let* ((frame (or frame (selected-frame)))
-         (active (if (minibuffer-window-active-p (minibuffer-window frame))
-                     (minibuffer-selected-window)
-                   (frame-selected-window frame))))
-    (dolist (win (window-list frame 'never))
-      (set-window-parameter win 'tab-line-format (if (eq win active) nil 'none)))))
+  (unless tab-plus--quick-command-active
+    (let* ((frame (or frame (selected-frame)))
+           (active (if (minibuffer-window-active-p (minibuffer-window frame))
+                       (minibuffer-selected-window)
+                     (frame-selected-window frame))))
+      (dolist (win (window-list frame 'never))
+        (set-window-parameter win 'tab-line-format (if (eq win active) nil 'none))))))
 ```
 
 ## tab-plus--format-tab
@@ -2192,15 +2240,15 @@ use in doing relative open of resource files
       tabs)))
 ```
 
-## tab-plus--force-update
+## tab-plus--on-theme-change
 >Update the current tabline.
 
 Update the current tabline. Used as a theme load hook.
 ```
-(defun tab-plus--force-update (_theme)
+(defun tab-plus--on-theme-change (_theme)
   "Update the current tabline."
   (tab-plus--update-close-button)
-  (tab-line-force-update nil))
+  (tab-plus--force-update nil))
 ```
 
 ## tab-plus-select-filter-button
@@ -2231,129 +2279,125 @@ Note: the tab-plus-aware modeline segments themselves (the eglot/flymake
 counter and the current tab-plus view) are defined in modeline.el, alongside
 the rest of the modeline segment code, and included there unconditionally.
 
-A bunch of code from nicolas rougier adapted to use the header-line
-The command-buffer is the transient one used for input.
+Input is read in a one-line, minibuffer-only child frame placed beside the
+clicked button, so the normal minibuffer provides all the editing keys.
+Input row: a minibuffer-only child frame beside the clicked button.
 ```
-(defface quick-command-face
-  `((t :foreground ,(face-foreground 'default)
-       :background ,(face-background 'highlight nil t)
-       :height ,(face-attribute 'default :height)
-       :box (:line-width (1 . 1)
-			 :color ,(face-foreground 'default))
-       ))
-  "Face for quick command.")
+(defface quick-command-face '((t :inherit highlight))
+  "Face for the quick command input field.")
 
-(defface quick-command-prompt-face
-  `((t :foreground ,(face-background 'default)
-       :background ,(face-foreground 'default)
-       :weight ,(face-attribute 'bold :weight nil 'default)
-       :box (:line-width (1 . 1)
-			 :color ,(face-foreground 'default))
-       ))
-  "Face for prompt.")
+(defface quick-command-prompt-face '((t :inherit bold))
+  "Face for the quick command prompt (inverse of the default by default).")
 
-(defface quick-command-cursor-face
-  `((t :foreground ,(face-background 'default)
-       ;; :background "#d0d0d0"
-       :background ,(face-foreground 'default)
-       :box (:line-width (1 . 1)
-			 :color ,(face-foreground 'default))
-       ))
-  "Face for cursor.")
+(defconst tab-plus--quick-command-frame-params
+  '((minibuffer . only) (name . "quick-command") (visibility . nil)
+    (undecorated . t) (no-other-frame . t)
+    (internal-border-width . 0) (child-frame-border-width . 0)
+    (left-fringe . 0) (right-fringe . 0)
+    (right-divider-width . 0) (bottom-divider-width . 0)
+    (vertical-scroll-bars) (horizontal-scroll-bars))
+  "Frame parameters that strip the quick command frame down to one line.")
 ```
 
-## tab-plus-quick-command--update
->Update header-line for the CURRENT-BUFFER and COMMAND-BUFFER.
+## tab-plus--quick-command-style
+>Show the prompt as an inverse chip, then a gap in the tab-line colors.
 
 ```
-(defun tab-plus-quick-command--update (current-buffer command-buffer)
-  "Update header-line for the CURRENT-BUFFER and COMMAND-BUFFER."
+(defun tab-plus--quick-command-style ()
+  "Show the prompt as an inverse chip, then a gap in the tab-line colors."
+  (let ((parent (or (frame-parent) (selected-frame)))
+        (end (minibuffer-prompt-end)))
+    (face-remap-add-relative
+     'minibuffer-prompt 'quick-command-prompt-face
+     (list :foreground (face-background 'default parent)
+           :background (face-foreground 'default parent)))
+    (when (eq (char-before end) ?\s)
+      (let ((inhibit-read-only t))
+        (put-text-property
+         (1- end) end 'face
+         (list :foreground (face-foreground 'tab-line nil 'default)
+               :background (face-background 'tab-line nil 'default)))))))
+```
 
-  (with-current-buffer command-buffer
-    (let* ((text (concat (buffer-substring (point-min) (point-max)) " "))
-           (point (point)))
-      (add-face-text-property (- point 1) point 'quick-command-cursor-face t text)
-      (with-current-buffer current-buffer
-        (setq-local header-line-format text))
-      (force-mode-line-update))))
+## tab-plus--quick-command-read
+>Read a string with PROMPT, in the quick command style if STYLED.
+Return nil if the input is empty or aborted.
+
+```
+(defun tab-plus--quick-command-read (prompt &optional styled)
+  "Read a string with PROMPT, in the quick command style if STYLED.
+Return nil if the input is empty or aborted."
+  (let* ((minibuffer-setup-hook
+          (append minibuffer-setup-hook
+                  (and styled '(tab-plus--quick-command-style))))
+         (input (condition-case nil (read-string prompt) (quit nil))))
+    (and input (not (string-empty-p input)) input)))
+```
+
+## tab-plus--quick-command-make-frame
+>Make a hidden input frame in PARENT, WIDTH wide, centered in a ROW-high row.
+Its left edge is at X and its row starts at Y.  It uses the `tab-line' font.
+
+```
+(defun tab-plus--quick-command-make-frame (parent x y width row)
+  "Make a hidden input frame in PARENT, WIDTH wide, centered in a ROW-high row.
+Its left edge is at X and its row starts at Y.  It uses the `tab-line' font."
+  (let ((window-min-height 1)
+        (window-min-width 1)
+        (frame-resize-pixelwise t)
+        (height (face-attribute 'tab-line :height parent t)))
+    (let ((frame (make-frame
+                  `((parent-frame . ,parent)
+                    (foreground-color . ,(face-foreground 'quick-command-face nil t))
+                    (background-color . ,(face-background 'quick-command-face nil t))
+                    ,@tab-plus--quick-command-frame-params))))
+      (set-face-attribute
+       'default frame
+       :family (face-attribute 'tab-line :family parent t)
+       :height (if (floatp height)
+                   (round (* height (face-attribute 'default :height parent)))
+                 height))
+      (let ((line (min row (frame-char-height frame))))
+        (set-frame-size frame width line t)
+        (set-frame-position frame x (+ y (/ (- row line) 2))))
+      frame)))
 ```
 
 ## tab-plus-quick-command
->Read user-input from the header-line using the given PROMPT.
+>Read a string with PROMPT in a child frame beside POSITION; nil if empty.
+POSITION is a frame pixel (X . Y), by default below the tab-line.  The input
+is centered in a row HEIGHT pixels high.  Before Emacs 31, use the minibuffer.
 
 ```
-(defun tab-plus-quick-command (&optional prompt)
-  "Read user-input from the header-line using the given PROMPT."
-
-  (interactive)
-  (let* ((saved-mode-line header-line-format)
-         (command nil)
-         (current-buffer (current-buffer))
-         (current-window (selected-window))
-         (prompt (format " %s " (or prompt "Quick command")))
-         (prompt (concat (propertize prompt 'face 'quick-command-prompt-face)
-                         " "))
-         (command-buffer (get-buffer-create " *quick-command*")))
-
-    ;; To make sure to remove the relative face
-    (unwind-protect
-
-        ;; Catch enter or exit key press
-        (catch 'break
-
-          (with-current-buffer command-buffer
-
-            ;; Clear previous buffer content
-            (let ((inhibit-read-only t))
-	      (erase-buffer))
-
-            ;; Insert prompt
-            (insert (concat (propertize prompt 'intangible t
-                                        'cursor-intangible t
-                                        'read-only t
-                                        'front-sticky nil
-                                        'rear-nonsticky t)))
-            (tab-plus-quick-command--update current-buffer command-buffer)
-            (cursor-intangible-mode t)
-
-            ;; Main loop where we read key sequences until RET or ESC is pressed
-            (while t
-	      (let* ((message "")
-                     (key (key-description (read-key-sequence message))))
-
-                ;; Command enter
-                (when (string= key "RET")
-                  (setq command (buffer-substring (+ (length prompt) 1) (point-max)))
-                  (if (> (length command) 0)
-		      (throw 'break command)
-                    (throw 'break nil)))
-
-                ;; Command abort
-                (when (and (string= key "C-g")
-                           (with-current-buffer command-buffer
-                             (not (region-active-p))))
-                  (setq command nil)
-                  (throw 'break nil))
-
-                ;; Execute key sequence in command buffer
-                (set-window-buffer current-window command-buffer t)
-                (condition-case nil
-                    (execute-kbd-macro (kbd key))
-                  ((beginning-of-buffer end-of-buffer text-read-only)))
-                ;; Make sure to not go into prompt area
-                (goto-char (max (+ (length prompt) 1) (point)))
-
-                (set-window-buffer current-window current-buffer t)
-
-                ;; Update mode line
-                (tab-plus-quick-command--update current-buffer command-buffer)))))
-
-      ;; Command entered or aborted: restore mode line
-      (with-current-buffer current-buffer
-        (setq-local header-line-format saved-mode-line)
-        (force-mode-line-update))
-      (kill-buffer command-buffer)
-      (switch-to-buffer current-buffer))))
+(defun tab-plus-quick-command (&optional prompt position height)
+  "Read a string with PROMPT in a child frame beside POSITION; nil if empty.
+POSITION is a frame pixel (X . Y), by default below the tab-line.  The input
+is centered in a row HEIGHT pixels high.  Before Emacs 31, use the minibuffer."
+  (let ((prompt (or prompt "Quick command: ")))
+    (if (< emacs-major-version 31)
+        (tab-plus--quick-command-read prompt)
+      (let* ((parent (selected-frame))
+             (edges (window-pixel-edges))
+             (pos (or position (cons (nth 0 edges)
+                                     (+ (nth 1 edges) (window-tab-line-height)))))
+             (char-width (frame-char-width parent))
+             (room (- (frame-pixel-width parent) (car pos)))
+             (cramped (< room (* 20 char-width)))
+             (width (if cramped (* 30 char-width) (min (* 40 char-width) room)))
+             (row (or height (frame-char-height parent)))
+             (frame (tab-plus--quick-command-make-frame
+                     parent
+                     (max 0 (min (car pos) (- (frame-pixel-width parent) width)))
+                     (+ (cdr pos) (if cramped row 0))
+                     width row)))
+        (unwind-protect
+            (let ((tab-plus--quick-command-active t))
+              (make-frame-visible frame)
+              (select-frame-set-input-focus frame)
+              (tab-plus--quick-command-read prompt t))
+          (delete-frame frame)
+          (select-frame-set-input-focus parent)
+          (tab-plus--update-tab-line-visibility parent))))))
 ```
 
 # Debugging
@@ -2489,7 +2533,7 @@ Lists frames, windows, views and every tracked buffer with the groups it is
     (desktop-after-read-hook . tab-plus--rebuild-buffer-list-from-frame-params)
     (desktop-save-hook . tab-plus--save-to-frame)
     (after-save-hook . tab-plus--git-refresh-after-save)
-    (enable-theme-functions . tab-plus--force-update))
+    (enable-theme-functions . tab-plus--on-theme-change))
   "Alist of (HOOK . FUNCTION) installed by `tab-plus-mode'.")
 
 (defconst tab-plus--advice
@@ -2598,7 +2642,7 @@ Lists frames, windows, views and every tracked buffer with the groups it is
              (not (car tab-plus--saved-global-tab-line-mode)))
     (global-tab-line-mode -1))
   (setq tab-plus--saved-global-tab-line-mode nil)
-  (tab-line-force-update t))
+  (tab-plus--force-update t))
 ```
 
 ####autoload
