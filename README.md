@@ -15,7 +15,7 @@ Keywords: convenience, frames
 
 # Commentary:
 
-![Screenshot](../images/tabs.png)
+![Screenshot](images/tabs.png)
 
 Browser-style tabs for buffers, plus lightweight "views" (named buffer lists with their own
 window layout), built on the stock `tab-line'.
@@ -73,7 +73,7 @@ want the tabs to be visible on the active focus window.
 
 ## Filtering and groups
 
-![Filtering](../images/tabs-filter.png)
+![Filtering](images/tabs-filter.png)
 
 Click the funnel at the left of the tab line to swap the tabs for a row of filter buttons.
 Picking one returns to the tabs, now limited to that group:
@@ -167,6 +167,19 @@ The pin lasts for the life of the buffer; tab-plus does not save it in the deskt
 restore it yourself if you need it back.  Pinned buffers are marked "(pinned)" in
 `tab-plus-dump-state`.  To clear a pin, evaluate `(setq tab-plus-pinned-project nil)' in the
 buffer.
+
+## Related projects
+
+List projects that belong together in `tab-plus-related-projects-file' (default
+`~/.emacs.d/related-projects.eld'), one group per list:
+
+    (("~/dev/app/" "~/dev/app-docs/")
+     ("~/dev/lib/" "~/dev/lib-examples/" "~/dev/lib-site/"))
+
+While the *Project* filter is on for any project in a group, it shows the buffers of every
+project in that group.  The file is re-read whenever it changes.  `M-x tab-plus-relate-projects'
+edits it for you: it ties the projects you pick together, merging every existing group that
+contains any of them (relating a project of {a} to one of {b} yields {a+b}; {c}, {d} stay).
 
 ## Mouse and keyboard
 
@@ -314,6 +327,7 @@ Video of a recent version: https://youtu.be/7okzjW_fZGg
   - [Desktop integration](#desktop-integration)
   - [Commands](#commands)
   - [Pinning a buffer to a project](#pinning-a-buffer-to-a-project)
+  - [Related projects](#related-projects)
   - [Mouse and keyboard](#mouse-and-keyboard)
   - [Customization](#customization)
   - [Debugging with `tab-plus-dump-state`](#debugging-with-tab-plus-dump-state)
@@ -392,6 +406,9 @@ Video of a recent version: https://youtu.be/7okzjW_fZGg
   - [tab-plus--make-view-tab](#tab-plus--make-view-tab)
   - [tab-plus--buffer-modified-file-p](#tab-plus--buffer-modified-file-p)
   - [tab-plus--normalize-root](#tab-plus--normalize-root)
+  - [tab-plus--related-project-groups](#tab-plus--related-project-groups)
+  - [tab-plus--related-roots](#tab-plus--related-roots)
+  - [tab-plus-relate-projects](#tab-plus-relate-projects)
   - [tab-plus--buffer-in-project-p](#tab-plus--buffer-in-project-p)
   - [tab-plus-repin-buffer](#tab-plus-repin-buffer)
   - [tab-plus--filter-buffers-by-group](#tab-plus--filter-buffers-by-group)
@@ -512,6 +529,15 @@ Buffer-local; meant for buffers that have no project of their own, such as
 terminals.  See `tab-plus-repin-buffer'."
   :type '(choice (const :tag "None" nil) directory)
   :local t
+  :group 'tab-plus)
+
+(defcustom tab-plus-related-projects-file
+  (locate-user-emacs-file "related-projects.eld")
+  "File listing groups of related project roots.
+It holds one readable Lisp list of lists of directories, for example
+\((\"~/dev/app/\" \"~/dev/app-docs/\")).  The Project filter shows the
+buffers of every project related to the current one."
+  :type 'file
   :group 'tab-plus)
 
 (defcustom tab-plus-desktop-save-views-only t
@@ -1878,8 +1904,8 @@ predicate to determine if a buffer is modified and backed by a file
   (and (buffer-file-name buffer) (buffer-modified-p buffer)))
 ```
 
-Per-buffer cache of project membership: (PATH ROOT . MEMBERP).  Membership is
-recomputed only when the buffer's path or the current project root changes,
+Per-buffer cache of project membership: (PATH ROOTS . MEMBERP).  Membership is
+recomputed only when the buffer's path or the current set of related roots changes,
 instead of rescanning every buffer (as `project-buffers' does) on each redraw.
 ```
 (defvar-local tab-plus-project-membership-cache nil)
@@ -1892,29 +1918,102 @@ instead of rescanning every buffer (as `project-buffers' does) on each redraw.
 (defun tab-plus--normalize-root (root)
   "Return ROOT as an absolute directory name with a trailing slash, or nil."
   (when root (expand-file-name (file-name-as-directory root))))
+
+(defvar tab-plus--related-projects-cache nil
+  "Cache of (FILE MTIME . GROUPS) for `tab-plus--related-roots'.")
+```
+
+## tab-plus--related-project-groups
+>Return the normalized related-project groups, re-reading the file if it changed.
+
+```
+(defun tab-plus--related-project-groups ()
+  "Return the normalized related-project groups, re-reading the file if it changed."
+  (let* ((file tab-plus-related-projects-file)
+         (mtime (and file (file-attribute-modification-time (file-attributes file))))
+         (cache tab-plus--related-projects-cache))
+    (if (and cache (equal (car cache) file) (equal (cadr cache) mtime))
+        (cddr cache)
+      (let ((groups (when mtime
+                      (condition-case nil
+                          (with-temp-buffer
+                            (insert-file-contents file)
+                            (mapcar (lambda (g) (delq nil (mapcar #'tab-plus--normalize-root g)))
+                                    (read (current-buffer))))
+                        (error nil)))))
+        (setq tab-plus--related-projects-cache (cons file (cons mtime groups)))
+        groups))))
+```
+
+## tab-plus--related-roots
+>Return ROOT followed by every project root related to it.
+ROOT must already be normalized with `tab-plus--normalize-root'.
+
+```
+(defun tab-plus--related-roots (root)
+  "Return ROOT followed by every project root related to it.
+ROOT must already be normalized with `tab-plus--normalize-root'."
+  (let ((roots (list root)))
+    (dolist (group (tab-plus--related-project-groups))
+      (when (member root group)
+        (dolist (r group) (cl-pushnew r roots :test #'equal))))
+    (nreverse roots)))
+```
+
+## tab-plus-relate-projects
+>Tie the project ROOTS together in `tab-plus-related-projects-file'.
+Every existing group containing any of ROOTS is merged with ROOTS into one
+group; all other groups are left alone.
+
+```
+(defun tab-plus-relate-projects (roots)
+  "Tie the project ROOTS together in `tab-plus-related-projects-file'.
+Every existing group containing any of ROOTS is merged with ROOTS into one
+group; all other groups are left alone."
+  (interactive
+   (list (completing-read-multiple "Relate projects (comma separated): "
+                                   (project-known-project-roots) nil nil)))
+  (let ((new (delete-dups (delq nil (mapcar #'tab-plus--normalize-root roots))))
+        (merged nil)
+        (rest nil))
+    (when (< (length new) 2)
+      (user-error "Need at least two projects to relate"))
+    (setq merged new)
+    (dolist (group (tab-plus--related-project-groups))
+      (if (seq-some (lambda (r) (member r new)) group)
+          (dolist (r group) (cl-pushnew r merged :test #'equal))
+        (push group rest)))
+    (with-temp-file tab-plus-related-projects-file
+      (let ((print-length nil) (print-level nil))
+        (pp (append (nreverse rest) (list merged)) (current-buffer))))
+    (setq tab-plus--related-projects-cache nil)
+    (message "Related projects: %s"
+             (mapconcat (lambda (r) (file-name-nondirectory (directory-file-name r)))
+                        merged ", "))))
 ```
 
 ## tab-plus--buffer-in-project-p
->Return non-nil if BUFFER belongs to the project rooted at ROOT.
+>Return non-nil if BUFFER belongs to the project rooted at ROOT or a related one.
 ROOT must already be normalized with `tab-plus--normalize-root'.
 
 ```
 (defun tab-plus--buffer-in-project-p (buffer root)
-  "Return non-nil if BUFFER belongs to the project rooted at ROOT.
+  "Return non-nil if BUFFER belongs to the project rooted at ROOT or a related one.
 ROOT must already be normalized with `tab-plus--normalize-root'."
   (when root
-    ;; A pinned project (e.g. a terminal's) wins over its (cd-able) directory.
-    (if-let* ((pinned (buffer-local-value 'tab-plus-pinned-project buffer)))
-        (equal (tab-plus--normalize-root pinned) root)
-      (let ((path (or (buffer-file-name buffer)
-		      (buffer-local-value 'default-directory buffer)))
-            (cache (buffer-local-value 'tab-plus-project-membership-cache buffer)))
-        (if (and cache (equal (car cache) path) (equal (cadr cache) root))
-            (cddr cache)
-          (let ((member (and path (file-in-directory-p path root) t)))
-            (with-current-buffer buffer
-	      (setq tab-plus-project-membership-cache (cons path (cons root member))))
-            member))))))
+    (let ((roots (tab-plus--related-roots root)))
+      ;; A pinned project (e.g. a terminal's) wins over its (cd-able) directory.
+      (if-let* ((pinned (buffer-local-value 'tab-plus-pinned-project buffer)))
+          (and (member (tab-plus--normalize-root pinned) roots) t)
+        (let ((path (or (buffer-file-name buffer)
+		        (buffer-local-value 'default-directory buffer)))
+              (cache (buffer-local-value 'tab-plus-project-membership-cache buffer)))
+          (if (and cache (equal (car cache) path) (equal (cadr cache) roots))
+              (cddr cache)
+            (let ((member (and path (seq-some (lambda (r) (file-in-directory-p path r)) roots) t)))
+              (with-current-buffer buffer
+	        (setq tab-plus-project-membership-cache (cons path (cons roots member))))
+              member)))))))
 ```
 
 ## tab-plus-repin-buffer
