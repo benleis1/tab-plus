@@ -790,3 +790,61 @@ frame for BODY.  Return the frame count before and after as (BEFORE . AFTER)."
                           (quit 'quit)))))
     (should (= n (length (frame-list))))
     (should-not tab-plus--quick-command-active)))
+
+;;; Related projects
+
+(ert-deftest tab-plus-test/related-roots-and-membership ()
+  (let* ((dir (make-temp-file "tp-rel" t))
+         (a (file-name-as-directory (expand-file-name "a" dir)))
+         (b (file-name-as-directory (expand-file-name "b" dir)))
+         (c (file-name-as-directory (expand-file-name "c" dir)))
+         (tab-plus-related-projects-file (expand-file-name "rel.eld" dir))
+         (tab-plus--related-projects-cache nil)
+         (bufs nil))
+    (unwind-protect
+        (progn
+          (dolist (d (list a b c)) (make-directory d t))
+          (with-temp-file tab-plus-related-projects-file
+            (prin1 (list (list a b)) (current-buffer)))
+          (should (equal (tab-plus--related-roots a) (list a b)))
+          (should (equal (tab-plus--related-roots b) (list b a)))
+          (should (equal (tab-plus--related-roots c) (list c)))
+          (let ((ba (generate-new-buffer "tp-a"))
+                (bb (generate-new-buffer "tp-b"))
+                (bc (generate-new-buffer "tp-c")))
+            (setq bufs (list ba bb bc))
+            (with-current-buffer ba (setq default-directory a))
+            (with-current-buffer bb (setq default-directory b))
+            (with-current-buffer bc (setq default-directory c))
+            (should (tab-plus--buffer-in-project-p bb a))
+            (should (tab-plus--buffer-in-project-p ba b))
+            (should-not (tab-plus--buffer-in-project-p bc a))
+            (should-not (tab-plus--buffer-in-project-p ba c))))
+      (mapc #'kill-buffer bufs)
+      (delete-directory dir t))))
+
+(ert-deftest tab-plus-test/related-roots-missing-file ()
+  (let ((tab-plus-related-projects-file "/nonexistent/related.eld")
+        (tab-plus--related-projects-cache nil))
+    (should (equal (tab-plus--related-roots "/x/") '("/x/")))))
+
+(ert-deftest tab-plus-test/relate-projects-merges-groups ()
+  (let* ((dir (make-temp-file "tp-rel" t))
+         (tab-plus-related-projects-file (expand-file-name "rel.eld" dir))
+         (tab-plus--related-projects-cache nil))
+    (unwind-protect
+        (progn
+          (with-temp-file tab-plus-related-projects-file
+            (prin1 '(("/a1/" "/a2/") ("/b1/" "/b2/") ("/c1/" "/c2/") ("/d1/")) (current-buffer)))
+          (tab-plus-relate-projects '("/a2/" "/b1/"))
+          (let ((groups (tab-plus--related-project-groups)))
+            (should (= (length groups) 3))
+            (should (equal (sort (copy-sequence (tab-plus--related-roots "/a1/")) #'string<)
+                           '("/a1/" "/a2/" "/b1/" "/b2/")))
+            (should (equal (tab-plus--related-roots "/c1/") '("/c1/" "/c2/"))))
+          ;; bridging two existing groups plus a brand-new project
+          (tab-plus-relate-projects '("/b2/" "/c1/" "/new/"))
+          (should (= (length (tab-plus--related-project-groups)) 2))
+          (should (= (length (tab-plus--related-roots "/new/")) 7))
+          (should-error (tab-plus-relate-projects '("/only/")) :type 'user-error))
+      (delete-directory dir t))))
