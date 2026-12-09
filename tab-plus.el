@@ -991,6 +991,18 @@ EVENT is the click event that triggers this menu."
     (> count 1)))
 
 
+(defun tab-plus--show-neighbor-tab (buffer tab-list)
+  "Show the tab after BUFFER in TAB-LIST (else the one before) in this window.
+Does nothing unless the selected window shows BUFFER.  Keeps a closed tab from
+landing on a buffer outside the current tab group."
+  (when (eq buffer (window-buffer))
+    (let* ((others (remq buffer tab-list))
+           (pos (seq-position tab-list buffer))
+           (target (and pos others (or (nth pos others) (car (last others))))))
+      (when (buffer-live-p target)
+        (let ((switch-to-buffer-obey-display-actions nil))
+          (switch-to-buffer target))))))
+
 ;; Logic to carefully close a tab. buffer is only killed if its the last one.
 (defun tab-plus--close-tab (&optional event)
   "Close a tab after an EVENT."
@@ -1002,13 +1014,16 @@ EVENT is the click event that triggers this menu."
     (if (tab-plus--buffer-in-multiple-views-p buffer)
 	;; The buffer is in other views so only:
 	;; remove this buffer from the buffer list for this view and switch
-	(let* ((view (tab-plus-get-current-view))
-	       (new-buffers (remove buffer (tab-plus-view-buffers view))))
+	(with-selected-window window
+	  (let* ((view (tab-plus-get-current-view))
+		 (tab-list (tab-line-tabs-window-buffers))
+		 (new-buffers (remove buffer (tab-plus-view-buffers view))))
 
-	  (setf (tab-plus-view-buffers view) new-buffers)
+	    (setf (tab-plus-view-buffers view) new-buffers)
 
-	  (if new-buffers (switch-to-buffer (nth 0 new-buffers))
-	    (switch-to-buffer "*scratch*")))
+	    (tab-plus--show-neighbor-tab buffer tab-list)
+	    (when (eq buffer (window-buffer))
+	      (switch-to-buffer (or (car new-buffers) "*scratch*")))))
 
       ;; This buffer is only in this view
       (with-selected-window window
@@ -1016,10 +1031,11 @@ EVENT is the click event that triggers this menu."
 	(let ((tab-list (tab-line-tabs-window-buffers))
               (shown-elsewhere (seq-some (lambda (w) (not (eq w window)))
                                          (get-buffer-window-list buffer nil t))))
+          (tab-plus--show-neighbor-tab buffer tab-list)
           (if shown-elsewhere
               (progn
 		(if (eq buffer (current-buffer))
-                    (bury-buffer)
+                    (bury-buffer buffer)
                   (set-window-prev-buffers window (assq-delete-all buffer (window-prev-buffers)))
                   (set-window-next-buffers window (delq buffer (window-next-buffers))))
 		(unless (cdr tab-list)
