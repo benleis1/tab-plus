@@ -567,6 +567,10 @@ views) are then left out of the desktop file."
   ;; Switch to an initial scratch buffer
   (switch-to-buffer "*scratch*")
   (delete-other-windows)
+  ;; Leave the views/filter rows and show the regular tab row.
+  (set-window-parameter nil 'tab-line-groups nil)
+  (set-window-parameter nil 'tab-line-views nil)
+  (set-window-parameter nil 'tab-line-hscroll nil)
   (force-mode-line-update))
 
 (defun tab-plus--event-object-end (event)
