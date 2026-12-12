@@ -995,12 +995,14 @@ EVENT is the click event that triggers this menu."
     (> count 1)))
 
 
-(defun tab-plus--show-neighbor-tab (buffer tab-list)
-  "Show the tab after BUFFER in TAB-LIST (else the one before) in this window.
-Does nothing unless the selected window shows BUFFER.  Keeps a closed tab from
-landing on a buffer outside the current tab group."
+(defun tab-plus--show-neighbor-tab (buffer)
+  "Show the tab after BUFFER (else the one before) in this window.
+Neighbors come from the tabs displayed under the current filter.  Does nothing
+unless the selected window shows BUFFER."
   (when (eq buffer (window-buffer))
-    (let* ((others (remq buffer tab-list))
+    (let* ((tab-list (seq-keep #'tab-plus--get-buffer-from-tab
+                               (funcall tab-line-tabs-function)))
+           (others (remq buffer tab-list))
            (pos (seq-position tab-list buffer))
            (target (and pos others (or (nth pos others) (car (last others))))))
       (when (buffer-live-p target)
@@ -1020,12 +1022,10 @@ landing on a buffer outside the current tab group."
 	;; remove this buffer from the buffer list for this view and switch
 	(with-selected-window window
 	  (let* ((view (tab-plus-get-current-view))
-		 (tab-list (tab-line-tabs-window-buffers))
 		 (new-buffers (remove buffer (tab-plus-view-buffers view))))
 
+	    (tab-plus--show-neighbor-tab buffer)
 	    (setf (tab-plus-view-buffers view) new-buffers)
-
-	    (tab-plus--show-neighbor-tab buffer tab-list)
 	    (when (eq buffer (window-buffer))
 	      (switch-to-buffer (or (car new-buffers) "*scratch*")))))
 
@@ -1035,7 +1035,7 @@ landing on a buffer outside the current tab group."
 	(let ((tab-list (tab-line-tabs-window-buffers))
               (shown-elsewhere (seq-some (lambda (w) (not (eq w window)))
                                          (get-buffer-window-list buffer nil t))))
-          (tab-plus--show-neighbor-tab buffer tab-list)
+          (tab-plus--show-neighbor-tab buffer)
           (if shown-elsewhere
               (progn
 		(if (eq buffer (current-buffer))

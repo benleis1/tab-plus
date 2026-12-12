@@ -424,6 +424,21 @@ like windows that both visited it earlier."
     (should (eq (window-buffer win2) buf))
     (should-not (eq (window-buffer win1) buf))))
 
+(ert-deftest tab-plus-test/show-neighbor-tab-stays-in-displayed-tabs ()
+  (let ((a (generate-new-buffer " *tp-a*"))
+        (hidden (generate-new-buffer " *tp-hidden*"))
+        (c (generate-new-buffer " *tp-c*")))
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (set-window-buffer nil a)
+          (let ((tab-line-tabs-function
+                 (lambda () (list `(tab (buffer . ,a)) `(tab (buffer . ,c))))))
+            (with-selected-window (selected-window)
+              (tab-plus--show-neighbor-tab a)
+              (should (eq (window-buffer) c)))))
+      (mapc #'kill-buffer (list a hidden c)))))
+
 ;; `tab-plus--git-state' runs from every tab-line render, so it must only read a
 ;; cache and start an asynchronous `git status'; the sentinel fills the cache in.
 (defun tab-plus-tests--wait-git (buffer)
