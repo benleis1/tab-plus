@@ -263,8 +263,10 @@ afterwards."
            (set-window-parameter nil 'tab-line-group "stale-group")
            ;; Only the explicit resync may update the group here, not the
            ;; hook that redisplay would normally run.
-           (let ((window-buffer-change-functions nil)
-                 (window-selection-change-functions nil))
+           (cl-letf (((symbol-function 'tab-plus-buffer-project-root)
+                      (lambda (_b) nil))
+                     (window-buffer-change-functions nil)
+                     (window-selection-change-functions nil))
              (tab-plus--leave-window torn (selected-window)))
            (should (eq (window-buffer) term))
            (should (equal (window-parameter nil 'tab-line-group)
@@ -272,6 +274,29 @@ afterwards."
       (set-window-parameter nil 'tab-line-group nil)
       (kill-buffer term)
       (kill-buffer torn))))
+
+(ert-deftest tab-plus-test/auto-track-prefers-project-group ()
+  (let ((buf (generate-new-buffer "tab-plus-test-track")))
+    (unwind-protect
+        (save-window-excursion
+          (tab-plus-tests--with-view-list
+           (list (make-tab-plus-view :name "default" :buffers (list buf)))
+           0
+           (switch-to-buffer buf)
+           (with-current-buffer buf (text-mode))
+           (cl-letf (((symbol-function 'tab-plus-buffer-project-root)
+                      (lambda (_b) "/proj/")))
+             (set-window-parameter nil 'tab-line-group nil)
+             (tab-plus--auto-track-selected-window)
+             (should (equal (window-parameter nil 'tab-line-group) "Project")))
+           (cl-letf (((symbol-function 'tab-plus-buffer-project-root)
+                      (lambda (_b) nil)))
+             (set-window-parameter nil 'tab-line-group nil)
+             (tab-plus--auto-track-selected-window)
+             (should (equal (window-parameter nil 'tab-line-group)
+                            (tab-line-tabs-buffer-group-name buf))))))
+      (set-window-parameter nil 'tab-line-group nil)
+      (kill-buffer buf))))
 
 (ert-deftest tab-plus-test/tear-off-buffer-creates-numbered-views ()
   ;; Batch Emacs can't create a second frame, so `make-frame' is stubbed

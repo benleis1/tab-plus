@@ -141,6 +141,7 @@
 ;; | tab-plus-next-view, tab-plus-prev-view | Cycle through views. |
 ;; | tab-plus-switch-view-by-name | Pick a view with completion. |
 ;; | tab-plus-new-view, tab-plus-prompt-new-view | Create a view; the second prompts in a child frame. |
+;; | tab-plus-view-for-project | Create a view named after a project (completing read) holding its open buffers. |
 ;; | tab-plus-close-view-by-name | Close a view (the buffers stay open). |
 ;; | tab-plus-rename-view | Rename a view. |
 ;; | tab-plus-list-views | Return the view names. |
@@ -572,6 +573,23 @@ views) are then left out of the desktop file."
   (set-window-parameter nil 'tab-line-views nil)
   (set-window-parameter nil 'tab-line-hscroll nil)
   (force-mode-line-update))
+
+(defun tab-plus-view-for-project (root)
+  "Create a view named after the project at ROOT holding its open buffers.
+Buffers of projects related to ROOT are included, as in the Project filter."
+  (interactive
+   (list (completing-read "Project: " (project-known-project-roots) nil nil
+                          nil 'file-name-history)))
+  (let* ((root (tab-plus--normalize-root root))
+         (name (file-name-nondirectory (directory-file-name root)))
+         (buffers (seq-filter (lambda (b)
+                                (and (tab-plus--buffer-filter b)
+                                     (tab-plus--buffer-in-project-p b root)))
+                              (buffer-list))))
+    (tab-plus-new-view name)
+    (tab-plus--set-buffer-list buffers)
+    (when buffers
+      (switch-to-buffer (car buffers)))))
 
 (defun tab-plus--event-object-end (event)
   "Return the frame pixel (X . Y) right of the object clicked in EVENT."
@@ -1622,7 +1640,8 @@ This version is based on tab-line-tabs-buffers-groups but changes first
 ;; set - switch the selected group to match it.
 ;; TODO: make configurable?
 (defun tab-plus--auto-track-selected-window (&optional _frame)
-  "Switch the tab group to match the current window."
+  "Switch the tab group to match the current window.
+Prefer the Project group when the buffer is in a project, else its mode group."
   (let ((bufgroup (tab-line-tabs-buffer-group-name (current-buffer)))
 	(filep (buffer-file-name (current-buffer)))
 	(valid (tab-plus--buffer-filter (current-buffer)))
@@ -1641,7 +1660,10 @@ This version is based on tab-line-tabs-buffers-groups but changes first
 			     (tab-plus--filter-buffers-by-group (list (current-buffer)) "Project")))
 		   (not (and filep (equal selected-group "Files")))))
 
-      (set-window-parameter nil 'tab-line-group bufgroup))))
+      (set-window-parameter nil 'tab-line-group
+                            (if (tab-plus-buffer-project-root (current-buffer))
+                                "Project"
+                              bufgroup)))))
 
 
 ;;; Serialization
