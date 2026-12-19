@@ -2003,6 +2003,15 @@ Lists frames, windows, views and every tracked buffer with the groups it is
 
 ;;; Minor mode
 
+(defun tab-plus--split-window-inherit-group (orig-fn &optional window &rest args)
+  "Call ORIG-FN to split WINDOW, giving the new window WINDOW's filter group."
+  (let* ((old (window-normalize-window window t))
+         (group (window-parameter old 'tab-line-group))
+         (new (apply orig-fn window args)))
+    (when (and group (window-live-p new))
+      (set-window-parameter new 'tab-line-group group))
+    new))
+
 (defconst tab-plus--drag-key "<tab-line> <drag-mouse-1>"
   "Key in `tab-line-tab-map' bound to `tab-plus-mouse-move-tab'.")
 
@@ -2022,7 +2031,8 @@ Lists frames, windows, views and every tracked buffer with the groups it is
     (tab-line-close-tab :override tab-plus--close-tab-advice)
     (tab-line-format :filter-return tab-plus--add-view-button)
     (tab-line-format-template :filter-return tab-plus--add-on-filter-button)
-    (desktop-save-buffer-p :around tab-plus--desktop-save-buffer-p))
+    (desktop-save-buffer-p :around tab-plus--desktop-save-buffer-p)
+    (split-window :around tab-plus--split-window-inherit-group))
   "List of (SYMBOL HOW FUNCTION) advice installed by `tab-plus-mode'.")
 
 (defvar tab-plus--saved-settings nil
