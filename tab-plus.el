@@ -2005,7 +2005,7 @@ Lists frames, windows, views and every tracked buffer with the groups it is
 
 (defun tab-plus--split-window-inherit-group (orig-fn &optional window &rest args)
   "Call ORIG-FN to split WINDOW, giving the new window WINDOW's filter group."
-  (let* ((old (window-normalize-window window t))
+  (let* ((old (window-normalize-window window))
          (group (window-parameter old 'tab-line-group))
          (new (apply orig-fn window args)))
     (when (and group (window-live-p new))
