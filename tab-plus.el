@@ -341,7 +341,7 @@
 ;;; User options
 
 (defcustom tab-plus-exclude-modes
-  '(completion-list-mode treemacs-mode doc-view-mode imenu-list-major-mode ilist-plus-major-mode ediff-meta-mode ediff-mode flymake-diagnostics-buffer-mode wikimode-mode clutch-result-mode clutch-describe-mode help-mode special-mode debugger-mode compilation-mode org-agenda-mode)
+  '(completion-list-mode treemacs-mode doc-view-mode imenu-list-major-mode ilist-plus-major-mode ediff-meta-mode ediff-mode flymake-diagnostics-buffer-mode wikimode-mode clutch-result-mode clutch-describe-mode help-mode special-mode debugger-mode compilation-mode org-agenda-mode my-weather-mode)
   "Major modes whose buffers never show a tab line.
 Installed as `tab-line-exclude-modes' while `tab-plus-mode' is enabled."
   :type '(repeat symbol)
